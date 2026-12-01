@@ -44,6 +44,7 @@ A aplicação utiliza interface web em português, tema claro/escuro com identid
 | Planilhas | CSV/TSV e XLSX, mapeamento, prévia, importação e exportação | Importação cria registros; sem upsert por planilha |
 | API REST | Chaves restritas, GET, POST, PATCH, paginação, idempotência | Sem exclusão externa |
 | Eventos e webhooks | Feed por cursor, entrega assinada, retries, monitoramento | Destinos e agendador dependem de infraestrutura |
+| Automações operacionais | Painel de saúde, upload do XLSX de pesagens do SAP, tickets abertos por centro, e-mail por unidade, API para Power Automate | Upload manual; o envio do e-mail é feito pelo Power Automate |
 
 ### Como organizar o trabalho
 
@@ -188,6 +189,20 @@ Seleção de até 30 campos básicos adicionais, título obrigatório, descriç�
 | Segurança | Neutralização de textos interpretáveis como fórmulas na exportação | Rejeição de fórmulas, células especiais, arquivos protegidos e objetos incorporados na importação |
 
 O lote só é gravado após a validação; a criação e o histórico do lote compartilham uma instrução SQL. CSV usa UTF-8 com BOM na exportação. XLSX preserva tipos básicos e aplica cabeçalho verde, filtros e primeira linha congelada. A importação é de inclusão, não atualização por chave; o upsert está disponível na API.
+
+## Automações operacionais (menu **Automações**, somente administradores)
+
+Primeira automação: **Pesagens pendentes** — responde *quais tickets de pesagem estão abertos, por centro* e prepara o e-mail semanal de cada unidade.
+
+- **Regra:** ticket aberto = sem `Data Saída` e sem `Desativado? = X`. Tickets abertos há menos de N horas (padrão 24) aparecem como *em andamento*; a partir disso, como *pendentes*. O tempo é medido até o último horário presente na própria exportação do SAP.
+- **Entrada:** upload do `.xlsx` (até 4 MB) no painel ou `POST /api/ops?action=pesagens-upload`. O leitor é em streaming e valida o ZIP.
+- **Saúde:** última execução, duração, taxa de sucesso (10 últimas), atraso em relação à cadência semanal e status de envio por centro. Arquivos inválidos ou com layout alterado ficam registrados como falha.
+- **Destinatários:** cadastrados por centro no painel (tabelas `ops_centers`, `ops_runs`, `ops_run_centers`, criadas automaticamente).
+- **Power Automate:** defina `OPS_API_TOKEN` (32+ caracteres) na Vercel e use `Authorization: Bearer <token>`.
+  1. `POST /api/ops?action=pesagens-upload&filename=pesagens.xlsx` com o XLSX (`application/octet-stream`) ou JSON `{"content_base64":"..."}`.
+  2. `GET /api/ops?action=report&run=latest` devolve, por centro, `to`, `subject`, `html`, `text` e `send`. Envie o e-mail quando `send` for `true`.
+  3. `POST /api/ops?action=email-status` com `{"run_id":12,"center":"FBE1","status":"enviado"}` (ou `falhou`) para registrar o envio e evitar reenvio.
+- `OPS_APP_URL` (opcional) adiciona o link da plataforma no rodapé do e-mail.
 
 ## Segurança e governança
 

@@ -42,7 +42,7 @@ function uiButtonIcon(label){
  return exact[label]||(label.startsWith('+ ')?'plus':null);
 }
 function uiIconOnly(b,icon,label){b.replaceChildren(uiIcon(icon));b.title=label;b.setAttribute('aria-label',label);return b}
-const uiNav={myday:'sun',overview:'dashboard',workspaces:'folders',table:'table',kanban:'kanban',calendar:'calendar',routines:'repeat',reports:'chart',communication:'message',settings:'settings'};
+const uiNav={myday:'sun',overview:'dashboard',workspaces:'folders',table:'table',kanban:'kanban',calendar:'calendar',routines:'repeat',reports:'chart',communication:'message',ops:'workflow',settings:'settings'};
 let uiToastTimer,uiTaskFilter='all',uiReturnFocus=null,uiDialog=null,uiLastFocus=null;
 function uiToast(message,kind='info'){
  const host=$('#toast');clearTimeout(uiToastTimer);host.replaceChildren(uiIcon(kind==='error'?'alert':kind==='success'?'check':'info'),node('span',String(message)));
