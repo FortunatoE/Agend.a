@@ -25,7 +25,8 @@
   <aside>
     <div class="brand"><img src="/brand-icon.svg" width="40" height="40" alt=""><span><strong>Agend.a</strong><small>Central de automações</small></span></div>
     <nav aria-label="Navegação principal">
-      <button data-view="ops" class="active">Automações</button>
+      <button data-view="agents" class="active">Agentes</button>
+      <button data-view="ops">Pesagens pendentes</button>
       <button data-view="users" id="usersNav" hidden>Acessos</button>
       <button data-view="account">Minha conta</button>
     </nav>
@@ -38,14 +39,16 @@
     </div>
   </aside>
   <main>
-    <header class="intro"><h1 id="heading">Automações</h1></header>
-    <section class="view active" id="ops"></section>
+    <header class="intro"><h1 id="heading">Agentes</h1></header>
+    <section class="view active" id="agents"></section>
+    <section class="view" id="ops"></section>
     <section class="view" id="users"></section>
     <section class="view" id="account"></section>
   </main>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="/app.js"></script>
+<script src="/agents.js"></script>
 <script src="/ops.js"></script>
 <script>App.start();</script>
 </body>

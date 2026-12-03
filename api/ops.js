@@ -4,8 +4,15 @@ const { readRows, MAX_FILE } = require('../lib/ops-xlsx');
 const { parseTickets, analyze, DEFAULT_PENDING_HOURS } = require('../lib/ops-pesagens');
 const { buildEmail } = require('../lib/ops-email');
 const db = require('../lib/ops-db');
+const agents = require('../lib/agents-db');
 
 const AUTOMATION = 'pesagens_pendentes';
+const AGENT_SLUG = 'pesagens-pendentes';
+
+// Espelha a execução no painel de agentes. Nunca deve derrubar o upload.
+async function mirrorRun(sql, run) {
+  try { await agents.ensureAgents(sql); await agents.recordSystemRun(sql, AGENT_SLUG, run); } catch (error) { console.error('ops/agents', error.message); }
+}
 // Ações que o Power Automate (ou outro robô) pode chamar com OPS_API_TOKEN.
 const TOKEN_ACTIONS = new Set(['pesagens-upload', 'report', 'email-status']);
 const digest = v => crypto.createHash('sha256').update(String(v)).digest();
@@ -58,6 +65,11 @@ async function upload(req, res, sql, actor) {
     const known = (await db.listCenters(sql)).map(c => c.code);
     const analysis = analyze(parsed.tickets, { pendingAfterHours: hours, knownCenters: known });
     const runId = await db.recordSuccess(sql, { automation: AUTOMATION, trigger, sourceName: file.filename, startedAt, userId: actor.user?.id, analysis, parsed });
+    await mirrorRun(sql, {
+      status: 'success', startedAt, trigger: trigger === 'api' ? 'api' : 'upload',
+      summary: `${analysis.totals.open} abertos, ${analysis.totals.pending} pendentes em ${analysis.centers.length} centros` + (file.filename ? ` · ${file.filename}` : ''),
+      metrics: { items: analysis.totals.tickets },
+    });
     return res.status(200).json({
       run_id: runId, as_of: new Date(analysis.asOf).toISOString(), pending_after_hours: hours, totals: analysis.totals,
       centers: analysis.centers.map(c => ({ center: c.code, open: c.open, pending: c.pending, in_progress: c.inProgress })),
@@ -66,6 +78,7 @@ async function upload(req, res, sql, actor) {
     if (error instanceof HttpError) throw error;
     // Falhas de leitura/validação do arquivo entram no histórico de saúde.
     await db.recordFailure(sql, { automation: AUTOMATION, trigger, sourceName: file.filename, startedAt, userId: actor.user?.id, error: error.message }).catch(() => {});
+    await mirrorRun(sql, { status: 'failed', startedAt, trigger: trigger === 'api' ? 'api' : 'upload', summary: file.filename || '', error: error.message });
     return res.status(422).json({ error: error.message });
   }
 }

@@ -1,7 +1,7 @@
 /* Shell do app: login, navegação, tema, acessos (usuários) e conta. */
 const App = (() => {
-  const TITLES = { ops: 'Automações', users: 'Acessos', account: 'Minha conta' };
-  let me = null, view = 'ops';
+  const TITLES = { agents: 'Agentes', ops: 'Pesagens pendentes', users: 'Acessos', account: 'Minha conta' };
+  let me = null, view = 'agents';
 
   const $ = s => document.querySelector(s);
   function el(tag, text, cls) {
@@ -44,6 +44,7 @@ const App = (() => {
     document.querySelectorAll('aside nav button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
     document.querySelectorAll('.view').forEach(s => s.classList.toggle('active', s.id === view));
     $('#heading').textContent = TITLES[view];
+    if (view === 'agents') window.Agents?.mount($('#agents'), me);
     if (view === 'ops') window.Ops?.mount($('#ops'), me);
     if (view === 'users') usersPanel();
     if (view === 'account') accountPanel();
@@ -56,7 +57,7 @@ const App = (() => {
     $('#personName').textContent = user.name;
     $('#personRole').textContent = user.is_admin ? 'Administrador' : 'Usuário';
     $('#usersNav').hidden = !user.is_admin;
-    show('ops');
+    show('agents');
   }
   function showLogin() {
     me = null;
@@ -176,5 +177,5 @@ const App = (() => {
   }
 
   window.toast = toast;
-  return { start, el, api, toast };
+  return { start, el, api, toast, show };
 })();
