@@ -1,6 +1,6 @@
 # agend.a
 
-**Central de automações** — plataforma para gerenciar, executar e acompanhar a saúde de automações de aplicações e atividades.
+**Central de agentes e automações** — monitora agentes de IA, fluxos (Power Automate) e scripts: quem está saudável, quem falhou, quem travou, quem não rodou no prazo e quanto cada um custa.
 
 Aplicação web em português, com tema claro/escuro, funções Node.js serverless (Vercel) e PostgreSQL (Neon). O frontend é JavaScript puro, sem build.
 
@@ -10,9 +10,41 @@ Aplicação web em português, com tema claro/escuro, funções Node.js serverle
 
 | Tela | Quem acessa | O que faz |
 |---|---|---|
-| **Automações** | Administradores | Saúde de cada automação, execução manual por upload, resultado por centro, destinatários e histórico |
+| **Agentes** | Administradores | Visão geral da frota com semáforo, custo e tokens de 7 dias; detalhe, histórico, cadastro e chaves de cada agente |
+| **Pesagens pendentes** | Administradores | Console da primeira automação: upload do XLSX, resultado por centro, destinatários e histórico |
 | **Acessos** | Administradores | Criar usuários, promover/rebaixar, desativar e redefinir senha |
 | **Minha conta** | Todos | Trocar a própria senha |
+
+## Agentes
+
+Um **agente** é qualquer coisa que roda e precisa ser acompanhada: um agente de IA, um fluxo do Power Automate ou um script. Cada um tem uma **chave de API própria** (`agk_…`, mostrada uma única vez e guardada só como hash), então uma chave vazada afeta um agente só e pode ser trocada sem mexer nos demais.
+
+**Estados (semáforo):** Saudável · Executando · Falhou (última execução terminou com erro) · Atrasado (sem sucesso além do intervalo esperado, com tolerância de 25%, mínimo 1 h) · Travado (execução aberta sem sinal de vida além do limite, padrão 30 min) · Sem execução · Desativado. Agentes "sob demanda" (sem intervalo) nunca ficam atrasados.
+
+### Como um agente reporta execuções
+
+Envie `Authorization: Bearer <chave do agente>` e JSON. A forma mais simples, uma chamada ao final da execução (ideal para Power Automate):
+
+```bash
+curl -X POST "https://SEU-APP/api/agents?action=report" \
+  -H "Authorization: Bearer agk_..." -H "Content-Type: application/json" \
+  -d '{"status":"success","summary":"12 itens processados","duration_ms":8400,
+       "external_id":"2026-12-03-manha",
+       "metrics":{"tokens_in":1200,"tokens_out":340,"cost_usd":0.04,"model":"nome-do-modelo"}}'
+```
+
+| Ação (`POST /api/agents?action=…`) | Corpo | Para quê |
+|---|---|---|
+| `report` | `status` (`success`/`failed`/`cancelled`), `summary`, `error`, `duration_ms`, `started_at`, `external_id`, `trigger`, `metrics` | Execução completa em uma chamada |
+| `run-start` | `external_id`, `trigger`, `summary` | Abre uma execução longa e devolve `run.id` |
+| `run-heartbeat` | `run_id`, `summary` | Sinal de vida (evita ser marcado como travado) |
+| `run-finish` | `run_id`, `status`, `summary`, `error`, `metrics` | Encerra a execução |
+| `GET ?action=ping` | — | Testa a chave |
+
+- `external_id` torna a chamada **idempotente**: repetir (retry de rede) não duplica a execução.
+- Repetir o mesmo `run-finish` é inofensivo; encerrar como outro status devolve 409.
+- Métricas aceitas: `tokens_in`, `tokens_out`, `cost_usd`, `items` (números) e `model` (texto); o resto é descartado.
+- Agentes desativados recebem 403 ao iniciar ou reportar.
 
 ## Automação: Pesagens pendentes
 
@@ -36,20 +68,22 @@ O token só autoriza essas três ações.
 ## Estrutura
 
 ```text
-api/        Funções HTTP: auth.js, users.js, ops.js (+ _core.js: banco, sessão, senhas)
-lib/        ops-pesagens.js (regras), ops-xlsx.js (leitor), ops-email.js (e-mail), ops-db.js (persistência)
-dist/       Frontend: index.html, app.css, app.js (shell, acessos, conta), ops.js (Automações)
+api/        Funções HTTP: auth.js, users.js, agents.js, ops.js (+ _core.js: banco, sessão, senhas)
+lib/        agents-health.js (validação e saúde), agents-db.js (persistência); ops-pesagens.js, ops-xlsx.js, ops-email.js, ops-db.js
+dist/       Frontend: index.html, app.css, app.js (shell, acessos, conta), agents.js (Agentes), ops.js (Pesagens)
 test/       Testes Node.js, incluindo integração com PostgreSQL descartável
 e2e/        Teste de navegador (Playwright) com API simulada
 ```
 
-Para criar uma nova automação: adicione as regras em `lib/`, uma ação em `api/ops.js`, registre-a em `AUTOMATIONS` (`lib/ops-db.js`) e a tela em `dist/ops.js`.
+Para monitorar algo novo, basta cadastrar um agente na tela **Agentes** e fazê-lo chamar `report`. Uma automação com lógica própria (como pesagens) pode também gravar suas execuções no painel com `recordSystemRun` (`lib/agents-db.js`).
 
 ## Dados
 
 | Tabela | Uso |
 |---|---|
 | `app_users`, `app_sessions` | Usuários (senha com scrypt) e sessões de 7 dias |
+| `agents` | Cadastro: identificador, tipo, responsável, intervalo esperado, limite de travamento, hash da chave |
+| `agent_runs` | Execuções: status, origem, duração, resumo, erro e métricas (tokens, custo, modelo) |
 | `ops_centers` | Nome e e-mails de cada centro |
 | `ops_runs` | Execuções: origem, status, duração, resumo e erro |
 | `ops_run_centers` | Resultado por centro, tickets e status do e-mail |
