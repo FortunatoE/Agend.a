@@ -1,10 +1,11 @@
-/* Automações: saúde, execução manual (upload) e destinatários. Somente administradores. */
+/* Automações: saúde, execução manual (upload) e destinatários. Somente administradores.
+   Montado pelo shell (app.js) via Ops.mount(host, user). */
 (() => {
   const STATE = { saudavel: ['Saudável', 'ops-ok'], atrasada: ['Atrasada', 'ops-warn'], falhou: ['Falhou', 'ops-bad'], sem_execucao: ['Sem execução', 'ops-idle'] };
   const EMAIL = { enviado: ['Enviado', 'ops-ok'], aguardando: ['Aguardando envio', 'ops-warn'], falhou: ['Falhou', 'ops-bad'], sem_destinatario: ['Sem destinatário', 'ops-idle'] };
   const dt = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   const dtWall = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' });
-  let data = null, latest = null, busy = false;
+  let data = null, latest = null, busy = false, host = null;
 
   const el = (tag, text, cls) => { const n = document.createElement(tag); if (text !== undefined && text !== null) n.textContent = text; if (cls) n.className = cls; return n; };
   const badge = (map, key) => { const [label, cls] = map[key] || [key, 'ops-idle']; return el('span', label, 'ops-badge ' + cls); };
@@ -172,7 +173,6 @@
   }
 
   async function draw(reload) {
-    const host = document.getElementById('ops');
     if (!host) return;
     if (reload || !data) {
       try {
@@ -189,11 +189,12 @@
     host.replaceChildren(grid, uploadPanel(), resultPanel(), recipientsPanel(), historyPanel(), integrationPanel());
   }
 
-  function visibility() {
-    const b = document.querySelector('.nav [data-view="ops"]');
-    if (b) b.hidden = !(typeof current !== 'undefined' && current?.is_admin);
-  }
-  window.opsRender = () => { injectStyle(); visibility(); if (typeof current !== 'undefined' && current?.is_admin) draw(true); };
-  const original = window.render;
-  if (typeof original === 'function') window.render = function () { visibility(); return original.apply(this, arguments); };
+  window.Ops = {
+    mount(target, user) {
+      injectStyle();
+      host = target;
+      if (!user?.is_admin) { host.replaceChildren(el('p', 'Somente administradores acessam as automações.', 'notice')); return; }
+      draw(true);
+    },
+  };
 })();
