@@ -147,6 +147,7 @@
     return {
       report: `# Uma chamada só, ao final da execução (ideal para Power Automate)\ncurl -X POST "${base}?action=report" ${head} \\\n  -d '{"status":"success","summary":"12 itens processados","duration_ms":8400,\n       "external_id":"2026-12-03-manha","metrics":{"tokens_in":1200,"tokens_out":340,"cost_usd":0.04,"model":"nome-do-modelo"}}'`,
       cycle: `# Execução longa: início, sinais de vida e fim\ncurl -X POST "${base}?action=run-start" ${head} -d '{"trigger":"schedule"}'      # devolve run.id\ncurl -X POST "${base}?action=run-heartbeat" ${head} -d '{"run_id":123,"summary":"50%"}'\ncurl -X POST "${base}?action=run-finish" ${head} -d '{"run_id":123,"status":"failed","error":"timeout na API X"}'`,
+      vps: `# Na VPS (qualquer runner, cron ou systemd): o cliente roda a tarefa e reporta sozinho\nexport AGEND_URL="${location.origin}" AGEND_KEY="${key}"\nnode agend-report.js run --trigger schedule --summary "${agent.name}" -- SEU_COMANDO ARGS...\n# Opcional: --metrics-file /tmp/uso.json (a tarefa grava tokens_in, tokens_out, cost_usd, model)`,
       ping: `# Testar a chave\ncurl "${base}?action=ping" -H "Authorization: Bearer ${key}"`,
     };
   }
@@ -196,7 +197,7 @@
     d.append(el('summary', 'Como reportar execuções'));
     d.append(el('p', agent.has_key ? 'Use a chave deste agente (começa com ' + agent.key_prefix + '…) no lugar de SUA_CHAVE.' : 'Este agente ainda não tem chave: gere uma acima.', 'sub'));
     const sn = snippets(agent);
-    [sn.report, sn.cycle, sn.ping].forEach(t => d.append(el('div', t, 'ag-code')));
+    [sn.vps, sn.report, sn.cycle, sn.ping].forEach(t => d.append(el('div', t, 'ag-code')));
     d.append(btn('Copiar exemplo de reporte', () => copy(sn.report)));
     integ.append(d); wrap.append(integ);
 

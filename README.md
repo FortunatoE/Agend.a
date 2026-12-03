@@ -46,6 +46,28 @@ curl -X POST "https://SEU-APP/api/agents?action=report" \
 - Métricas aceitas: `tokens_in`, `tokens_out`, `cost_usd`, `items` (números) e `model` (texto); o resto é descartado.
 - Agentes desativados recebem 403 ao iniciar ou reportar.
 
+### Rodando agentes na VPS
+
+`clients/agend-report.js` é um cliente de linha de comando, sem dependências (Node 18+), que roda a tarefa e reporta ao painel. Funciona com cron, systemd ou qualquer runner de agentes (openbot e similares): basta que ele seja o comando executado.
+
+```bash
+export AGEND_URL="https://SEU-APP"     # precisa ser https (exceto localhost)
+export AGEND_KEY="agk_..."             # chave do agente, tela Agentes → detalhe
+
+# roda o comando, envia sinais de vida a cada 60 s e reporta o resultado
+node agend-report.js run --trigger schedule --summary "Resumo diário" -- SEU_COMANDO ARGS...
+
+# reporta uma execução que já terminou, ou testa a chave
+node agend-report.js report --status failed --error "timeout na API X" --duration-ms 8400
+node agend-report.js ping
+```
+
+- **O monitoramento nunca derruba a tarefa:** se o painel estiver fora do ar, o comando roda normalmente e o código de saída de `run` é sempre o do comando.
+- Falha do comando = execução `failed`, com o código de saída e o final do `stderr` como erro. `SIGINT`/`SIGTERM` viram `cancelled`.
+- Uso de IA: a tarefa pode gravar um JSON (`{"tokens_in":900,"tokens_out":150,"cost_usd":0.03,"model":"..."}`) e o cliente o envia com `--metrics-file caminho.json`.
+- Guarde `AGEND_KEY` como variável de ambiente ou arquivo `.env` com permissão restrita na VPS; nunca no repositório.
+- Exemplo de cron (todo dia às 7h): `0 7 * * * AGEND_URL=... AGEND_KEY=... node /opt/agend/agend-report.js run --trigger schedule -- /opt/agentes/resumo.sh`
+
 ## Automação: Pesagens pendentes
 
 Responde *quais tickets de pesagem estão abertos, por centro* e prepara o e-mail semanal de cada unidade.
@@ -69,6 +91,7 @@ O token só autoriza essas três ações.
 
 ```text
 api/        Funções HTTP: auth.js, users.js, agents.js, ops.js (+ _core.js: banco, sessão, senhas)
+clients/    agend-report.js: cliente de linha de comando para a VPS
 lib/        agents-health.js (validação e saúde), agents-db.js (persistência); ops-pesagens.js, ops-xlsx.js, ops-email.js, ops-db.js
 dist/       Frontend: index.html, app.css, app.js (shell, acessos, conta), agents.js (Agentes), ops.js (Pesagens)
 test/       Testes Node.js, incluindo integração com PostgreSQL descartável
